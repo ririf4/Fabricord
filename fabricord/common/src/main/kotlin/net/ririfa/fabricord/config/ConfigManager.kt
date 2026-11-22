@@ -4,7 +4,6 @@ import net.ririfa.fabricord.Logger
 import net.ririfa.yacla.Yacla
 import net.ririfa.yacla.loader.ConfigLoaderBuilder
 import net.ririfa.yacla.logger.impl.SLF4JYaclaLogger
-import net.ririfa.yacla.yaml.YamlParser
 import java.nio.file.Files
 import java.nio.file.Path
 
@@ -21,7 +20,7 @@ class ConfigManager(
             .fromResource("/assets/fabricord/config/languages/")
             .defaultLanguage("en")
             .pull(configFile)
-            .parser(YamlParser())
+            .parser(FabricordYamlParser())
             .autoUpdateIfOutdated(true)
             .withLogger(SLF4JYaclaLogger)
 

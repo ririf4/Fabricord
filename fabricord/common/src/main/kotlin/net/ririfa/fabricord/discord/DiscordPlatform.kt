@@ -1,6 +1,7 @@
 package net.ririfa.fabricord.discord
 
 import net.ririfa.fabricord.i18n.FMsgKey
+import net.ririfa.fabricord.util.FormattedText
 import java.util.UUID
 
 data class MinecraftPlayerRef(
@@ -23,7 +24,7 @@ data class ServerSnapshot(
 interface DiscordPlatform {
     fun execute(task: () -> Unit)
     fun onlinePlayers(): List<MinecraftPlayerRef>
-    fun broadcastDiscordMessage(prefix: String, message: String, mentionedPlayers: Set<UUID>)
+    fun broadcastDiscordMessage(message: FormattedText, mentionedPlayers: Set<UUID>)
     fun snapshot(): ServerSnapshot
     fun isOperator(minecraftUuid: UUID): Boolean?
     fun findPlayerName(minecraftUuid: UUID): String?

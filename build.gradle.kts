@@ -71,6 +71,7 @@ val modrinthGameVersions = mapOf(
     "1.21.6-1.21.8" to listOf("1.21.6", "1.21.7", "1.21.8"),
     "1.21.9-1.21.11" to listOf("1.21.9", "1.21.10", "1.21.11"),
     "26.1-26.1.2" to listOf("26.1", "26.1.1", "26.1.2"),
+    "26.3" to listOf("26.3"),
 )
 
 val validateModrinthCredentials = tasks.register("validateModrinthCredentials") {
@@ -94,12 +95,14 @@ val prepareModrinthPublication = tasks.register("prepareModrinthPublication") {
     group = "publishing"
     description = "Build and test every compatibility module before publishing."
     dependsOn(validateModrinthCredentials)
+    dependsOn(modrinthGameVersions.keys.map { ":$it:build" })
 }
 
-val publishModrinth = tasks.register("publishModrinth") {
+tasks.register("publishModrinth") {
     group = "publishing"
     description = "Build and publish every compatibility module to Modrinth."
     dependsOn(prepareModrinthPublication)
+    dependsOn(modrinthGameVersions.keys.map { ":$it:modrinth" })
 }
 
 tasks.register<Delete>("clean") {
@@ -139,6 +142,7 @@ subprojects {
             add("compileOnly", lib.langman.core)
             add("compileOnly", lib.langman.yaml)
             add("compileOnly", lib.yaml)
+            add("compileOnly", lib.yaml.engine)
         }
     }
 
@@ -191,14 +195,10 @@ subprojects {
             into(rootProject.layout.projectDirectory.dir("dist"))
         }
 
-        val buildTask = tasks.named("build") {
+        tasks.named("build") {
             dependsOn(copyReleaseJar)
             mustRunAfter(validateModrinthCredentials)
         }
-        prepareModrinthPublication.configure {
-            dependsOn(buildTask)
-        }
-
         pluginManager.apply("com.modrinth.minotaur")
         extensions.configure<ModrinthExtension>("modrinth") {
             token.set(modrinthToken)
@@ -228,13 +228,14 @@ subprojects {
             )
         }
 
-        val modrinthTask = tasks.named("modrinth") {
+        tasks.named("modrinth") {
             dependsOn(validateModrinthCredentials)
             dependsOn(releaseJar)
             mustRunAfter(prepareModrinthPublication)
-        }
-        publishModrinth.configure {
-            dependsOn(modrinthTask)
+            val previousModule = modrinthGameVersions.keys.takeWhile { it != project.name }.lastOrNull()
+            if (previousModule != null) {
+                mustRunAfter(":$previousModule:modrinth")
+            }
         }
     }
 
@@ -250,16 +251,5 @@ subprojects {
     }
     pluginManager.withPlugin("net.fabricmc.fabric-loom-remap") {
         configureReleaseJar("remapJar")
-    }
-}
-
-gradle.projectsEvaluated {
-    val modrinthPublicationTasks = modrinthGameVersions.keys.map { moduleName ->
-        project(":$moduleName").tasks.named("modrinth")
-    }
-    modrinthPublicationTasks.zipWithNext().forEach { (olderVersion, newerVersion) ->
-        newerVersion.configure {
-            mustRunAfter(olderVersion)
-        }
     }
 }

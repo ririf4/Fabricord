@@ -5,6 +5,7 @@ import net.minecraft.network.chat.Component
 import net.minecraft.sounds.SoundEvents
 import net.ririfa.fabricord.Fabricord
 import net.ririfa.fabricord.i18n.FMsgKey
+import net.ririfa.fabricord.util.FormattedText
 import java.util.UUID
 
 object MinecraftDiscordPlatform : DiscordPlatform {
@@ -13,14 +14,16 @@ object MinecraftDiscordPlatform : DiscordPlatform {
     override fun onlinePlayers(): List<MinecraftPlayerRef> =
         Fabricord.server.playerList.players.map { MinecraftPlayerRef(it.uuid, it.name.string) }
 
-    override fun broadcastDiscordMessage(prefix: String, message: String, mentionedPlayers: Set<UUID>) {
+    override fun broadcastDiscordMessage(message: FormattedText, mentionedPlayers: Set<UUID>) {
         Fabricord.server.playerList.players.forEach { player ->
-            val component = Component.literal(prefix).withStyle(ChatFormatting.AQUA)
-                .append(
-                    Component.literal(message).withStyle(
-                        if (player.uuid in mentionedPlayers) ChatFormatting.BOLD else ChatFormatting.WHITE
-                    )
-                )
+            val component = Component.literal("")
+            message.spans.forEach { span ->
+                val part = Component.literal(span.text)
+                span.style.minecraftFormats(span.highlightOnMention && player.uuid in mentionedPlayers).forEach { format ->
+                    part.withStyle(ChatFormatting.valueOf(format))
+                }
+                component.append(part)
+            }
             player.sendSystemMessage(component)
             if (player.uuid in mentionedPlayers) {
                 player.playSound(SoundEvents.NOTE_BLOCK_PLING, 2.0f, 2.0f)

@@ -10,6 +10,7 @@ langman-core = "2.1.0"
 langman-yaml = "2.1.0"
 
 snakeyaml = "2.6"
+snakeyaml-engine = "3.0.1"
 
 jda = "6.7.0"
 sqlite-jdbc = "3.53.4.0"
@@ -22,6 +23,7 @@ langman-core = { module = "net.ririfa:langman-core" , version.ref = "langman-cor
 langman-yaml = { module = "net.ririfa:langman-ext.yaml", version.ref = "langman-yaml" }
 
 yaml = { module = "org.yaml:snakeyaml", version.ref = "snakeyaml" }
+yaml-engine = { module = "org.snakeyaml:snakeyaml-engine", version.ref = "snakeyaml-engine" }
 jda = { module = "net.dv8tion:JDA", version.ref = "jda" }
 sqlite-jdbc = { module = "org.xerial:sqlite-jdbc", version.ref = "sqlite-jdbc" }
 

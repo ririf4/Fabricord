@@ -1,4 +1,4 @@
-version: "2.1.0"
+version: "2.4.0"
 
 # ----------------
 # Fabricordをインストールしていただきありがとうございます。
@@ -17,7 +17,8 @@ version: "2.1.0"
 BotToken: ""
 
 # サーバーログやチャットの送信先となるDiscordチャンネルID。
-# Discordへの送信を無効にする項目は空欄にしてください。
+# イベント別の指定がある場合は、その送信先だけを使います。DEFAULTには追加送信しません。
+# イベント別の指定が未設定・空欄の場合はDEFAULTを使います。無効にする場合は両方を空欄にしてください。
 # チャンネルIDの取得方法:
 # https://support.discord.com/hc/ja/articles/206346498
 LogChannels:
@@ -81,25 +82,31 @@ MentionBlockedRoleIDs: [ ]
 
 # -- カスタムメッセージ設定 --
 
+# 装飾・プレースホルダー: https://github.com/ririf4/Fabricord/blob/v5/MESSAGE_FORMAT_JA.md
 # サーバーの起動時と停止時に送信するメッセージ。
 # 空欄にするとメッセージを無効にできます。
-# デフォルト: ""
-# 設定例:
-# ServerStartMessage: ":white_check_mark: **サーバーが起動しました！**"
-# ServerStopMessage: ":octagonal_sign: **サーバーが停止しました！**"
-# DiscordSRV形式のメッセージにも対応しています。
-ServerStartMessage: ""
-ServerStopMessage: ""
+ServerStartMessage: ":white_check_mark: **サーバーが起動しました！**"
+ServerStopMessage: ":octagonal_sign: **サーバーが停止しました！**"
+
+# 起動・停止通知を、参加・死亡通知と同じEmbed形式の枠で表示します。
+# false: 通常メッセージ（初期値）。true: 下記の色設定を使ったEmbed。
+UseEmbedsForServerMessages: false
+
+# イベント通知のEmbed枠色。引用符付きの"#RRGGBB"で指定し、空欄はイベントごとの標準色を使います。
+# 詳細・標準色: https://github.com/ririf4/Fabricord/blob/v5/docs/MESSAGE_FORMAT_JA.md
+EmbedColors:
+  SERVER_START: ""
+  SERVER_STOP: ""
+  JOIN: ""
+  LEAVE: ""
+  DEATH: ""
+  ADVANCEMENT: ""
 
 # プレイヤーがサーバーに参加、退出したときに送信するメッセージ。
-# %player%はプレイヤー名に置き換えられます。
+# {player}または%player%はプレイヤー名に置き換えられます。
 # 空欄にするとメッセージを無効にできます。
-# デフォルト: ""
-# 設定例:
-# PlayerJoinMessage: "%player% がサーバーに参加しました"
-# PlayerLeaveMessage: "%player% がサーバーから退出しました"
-PlayerJoinMessage: ""
-PlayerLeaveMessage: ""
+PlayerJoinMessage: "{player} がサーバーに参加しました"
+PlayerLeaveMessage: "{player} がサーバーから退出しました"
 
 # -- その他の設定 --
 
@@ -143,15 +150,24 @@ OpSyncRoleIDs: [ ]
 
 # -- メッセージテンプレート --
 
-# テンプレートでは、{placeholder}と従来の%placeholder%形式を使用できます。
-# サーバー情報: {count}, {max}, {tps}, {mspt}, {uptime}, {version},
-# {world_time}, {loaded_chunks}
-# メッセージ情報: {player}, {uuid}, {message}, {advancement},
-# {user}, {role}, {role_prefix}
-# チャット形式を空欄にすると、選択中の表示形式に応じた標準設定が使用されます。
+# プレースホルダー・色・文字装飾・ANSI・YAMLの書き方の詳細:
+# https://github.com/ririf4/Fabricord/blob/v5/docs/MESSAGE_FORMAT_JA.md
+
+# Discordへ送る文面の色をANSIコードブロックで表示します。Minecraft側の色には影響しません。
+# false: 色なしのMarkdown（初期値）。true: 色付きの文面をANSIで表示。
+UseAnsiColorsInDiscord: false
+
+# MinecraftからDiscordへ転送するチャット。空欄の場合は選択したスタイルの標準形式を使います。
 MinecraftToDiscordMessageFormat: ""
+
+# DiscordからMinecraftへ転送するチャット。空欄の場合は標準形式を使います。
+# ユーザー名だけを金色にする例: "[Discord{role_prefix}] <gold>{user}</gold> » {message}"
 DiscordToMinecraftMessageFormat: ""
+
+# 死亡通知の文面。空欄は標準形式、無効化はDisableDeathMessagesで指定します。
 PlayerDeathMessage: "{message}"
+
+# 進捗達成通知の文面。空欄は標準形式、無効化はDisableAdvancementMessagesで指定します。
 PlayerAdvancementMessage: "{player} が進捗「{advancement}」を達成しました"
 
 # -- Discordコマンド権限 --
@@ -164,6 +180,18 @@ PlayerAdvancementMessage: "{player} が進捗「{advancement}」を達成しま�
 # DISABLED: コマンドを無効化
 # accountsは、ほかのユーザーの連携照会・解除を制御します。
 # consoleは、ConsoleLogChannelIDからのコマンド実行を制御します。
+# キーには単体のコマンド（"say"）または複数のコマンド（["time", "weather"]）を指定できます。
+# Minecraftコマンドは引数を除いたコマンド名で照合し、大文字・小文字と先頭の/を区別しません。
+# 個別の設定がある場合はrun・consoleより優先し、未設定のコマンドはrun・consoleの権限を使います。
+# 名前空間付きコマンドは完全一致の設定を優先し、なければ名前空間なしの設定を使います。
+# 同じコマンドを複数箇所に指定した場合は、後に書いた設定を使います。
+# DiscordCommandPermissions内への追加例:
+#   "say":
+#     Mode: "ALLOW_LIST"
+#     AllowedUserIDs: ["123456789012345678"]
+#   ["time", "weather"]:
+#     Mode: "ALLOW_LIST"
+#     AllowedRoleIDs: ["123456789012345678"]
 DiscordCommandPermissions:
   kick:
     Mode: "LINKED_OPERATOR"

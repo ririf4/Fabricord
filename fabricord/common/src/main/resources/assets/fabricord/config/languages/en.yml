@@ -1,4 +1,4 @@
-version: "2.1.0"
+version: "2.4.0"
 
 # ────────────────
 # Thank you for installing Fabricord!
@@ -17,7 +17,8 @@ version: "2.1.0"
 BotToken: ""
 
 # Discord channel ID where server logs and chat will be sent.
-# Leave blank to disable logging to Discord.
+# Each event uses only its own channel list when configured; DEFAULT is not added to it.
+# Missing or blank event lists use DEFAULT. Leave both lists blank to disable an event.
 # Learn how to get channel IDs:
 # https://support.discord.com/hc/en-us/articles/206346498
 LogChannels:
@@ -81,25 +82,31 @@ MentionBlockedRoleIDs: [ ]
 
 # ── Custom Message Settings ──
 
+# Formatting and placeholders: https://github.com/ririf4/Fabricord/blob/v5/MESSAGE_FORMAT.md
 # Message sent when the server starts/stops.
 # You can disable these messages by leaving them blank.
-# Default: ""
-# For example:
-# ServerStartMessage: ":white_check_mark: **Server has started!**"
-# ServerStopMessage: ":octagonal_sign: **Server has stopped!**"
-# like DiscordSRV style
-ServerStartMessage: ""
-ServerStopMessage: ""
+ServerStartMessage: ":white_check_mark: **Server has started!**"
+ServerStopMessage: ":octagonal_sign: **Server has stopped!**"
+
+# Show start/stop messages in embeds, like join/death notifications.
+# false: normal messages (default). true: embeds using the colors below.
+UseEmbedsForServerMessages: false
+
+# Event embed border colors. Use a quoted "#RRGGBB"; blank keeps the event's default.
+# Details and defaults: https://github.com/ririf4/Fabricord/blob/v5/docs/MESSAGE_FORMAT.md
+EmbedColors:
+  SERVER_START: ""
+  SERVER_STOP: ""
+  JOIN: ""
+  LEAVE: ""
+  DEATH: ""
+  ADVANCEMENT: ""
 
 # Message sent when a player joins/leaves the server.
-# Use %player% to insert the player’s name.
+# Use {player} or %player% to insert the player’s name.
 # You can disable these messages by leaving them blank.
-# Default: ""
-# For example:
-# PlayerJoinMessage: "%player% joined the server"
-# PlayerLeaveMessage: "%player% left the server"
-PlayerJoinMessage: ""
-PlayerLeaveMessage: ""
+PlayerJoinMessage: "{player} joined the server"
+PlayerLeaveMessage: "{player} left the server"
 
 # ── Extra Settings ──
 
@@ -142,15 +149,24 @@ OpSyncRoleIDs: [ ]
 
 # ── Message Templates ──
 
-# Templates accept both {placeholder} and the legacy %placeholder% syntax.
-# Server placeholders: {count}, {max}, {tps}, {mspt}, {uptime}, {version},
-# {world_time}, {loaded_chunks}
-# Message placeholders: {player}, {uuid}, {message}, {advancement},
-# {user}, {role}, {role_prefix}
-# Leave the chat formats blank to use the built-in format for the selected message style.
+# Full guide to placeholders, colors, decorations, ANSI, and YAML examples:
+# https://github.com/ririf4/Fabricord/blob/v5/docs/MESSAGE_FORMAT.md
+
+# Show outgoing Discord colors using ANSI code blocks. Minecraft colors are unaffected.
+# false: Markdown without colors (default). true: ANSI for colored messages.
+UseAnsiColorsInDiscord: false
+
+# Minecraft chat forwarded to Discord. Leave blank to use the selected style's default.
 MinecraftToDiscordMessageFormat: ""
+
+# Discord chat forwarded to Minecraft. Leave blank to use the default format.
+# Username color example: "[Discord{role_prefix}] <gold>{user}</gold> » {message}"
 DiscordToMinecraftMessageFormat: ""
+
+# Death notifications. Blank uses the default; DisableDeathMessages controls disabling.
 PlayerDeathMessage: "{message}"
+
+# Advancement notifications. Blank uses the default; DisableAdvancementMessages controls disabling.
 PlayerAdvancementMessage: "{player} has made the advancement {advancement}"
 
 # ── Discord Command Permissions ──
@@ -163,6 +179,18 @@ PlayerAdvancementMessage: "{player} has made the advancement {advancement}"
 # DISABLED: disable the command
 # "accounts" controls looking up or unlinking another user's account.
 # "console" controls commands sent through ConsoleLogChannelID.
+# Keys accept one command ("say") or several commands (["time", "weather"]).
+# Minecraft command names are matched without arguments, ignoring case and an optional leading slash.
+# A command's own rule overrides "run"/"console"; commands without a rule use that entry's permissions.
+# Namespaced commands use their exact rule first, then the rule without the namespace.
+# If a command appears in multiple entries, the last entry wins.
+# Example additions inside DiscordCommandPermissions:
+#   "say":
+#     Mode: "ALLOW_LIST"
+#     AllowedUserIDs: ["123456789012345678"]
+#   ["time", "weather"]:
+#     Mode: "ALLOW_LIST"
+#     AllowedRoleIDs: ["123456789012345678"]
 DiscordCommandPermissions:
   kick:
     Mode: "LINKED_OPERATOR"

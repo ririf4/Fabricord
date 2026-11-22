@@ -29,6 +29,9 @@ import net.ririfa.fabricord.Fabricord
 import net.ririfa.fabricord.Logger
 import net.ririfa.fabricord.config.LogChannelType
 import net.ririfa.fabricord.i18n.FMsgKey
+import net.ririfa.fabricord.util.DiscordTextRenderer
+import net.ririfa.fabricord.util.FormattedText
+import net.ririfa.fabricord.util.MessageFormat
 import net.ririfa.fabricord.util.MessageTemplate
 import net.ririfa.fabricord.util.MessageStyle
 import java.awt.Color
@@ -98,7 +101,7 @@ object DiscordBridge {
 
                 Fabricord.config.serverStartMessage?.let {
                     platform.execute {
-                        sendText(renderServerTemplate(it), channels(LogChannelType.ServerStart))
+                        sendServerMessage(it, LogChannelType.ServerStart, Color.GREEN)
                     }
                 }
                 Fabricord.config.playerCountActivityFormat?.let { format ->
@@ -151,7 +154,7 @@ object DiscordBridge {
         val bot = jda ?: return
 
         Fabricord.config.serverStopMessage?.let {
-            sendText(renderServerTemplate(it), channels(LogChannelType.ServerStop))
+            sendServerMessage(it, LogChannelType.ServerStop, Color.RED)
         }
         val botName = runCatching { bot.selfUser.name }.getOrDefault("?")
         runCatching {
@@ -176,8 +179,7 @@ object DiscordBridge {
     }
 
     fun channels(type: LogChannelType): Set<String>? =
-        Fabricord.config.logChannels?.get(type)
-            ?: Fabricord.config.logChannels?.get(LogChannelType.Default)
+        Fabricord.config.channelsFor(type)
 
     fun unlinkMinecraftAccount(minecraftUuid: UUID): Boolean {
         val removed = Fabricord.accountLinks.unlinkMinecraft(minecraftUuid)
@@ -207,23 +209,60 @@ object DiscordBridge {
         )
         val configured = Fabricord.config.minecraftToDiscordMessageFormat
         if (Fabricord.config.messageStyle == MessageStyle.MODERN) {
-            sendWebhookChat(player, MessageTemplate.render(configured ?: "{message}", values), channelIds)
+            sendWebhookChat(player, MessageFormat.render(configured ?: "{message}", values), channelIds)
         } else {
-            sendText(MessageTemplate.render(configured ?: "{player} » {message}", values), channelIds)
+            sendText(MessageFormat.render(configured ?: "{player} » {message}", values), channelIds)
         }
     }
 
-    fun sendText(message: String, channelIds: Set<String>?) {
+    fun sendText(message: FormattedText, channelIds: Set<String>?) {
         val bot = jda ?: return
         channelIds ?: return
-        val sanitized = sanitizeBlockedMentions(message)
+        val messages = DiscordTextRenderer.chunks(message, Fabricord.config.useAnsiColorsInDiscord)
         channelIds.forEach { channelId ->
-            bot.getTextChannelById(channelId)?.sendMessage(sanitized)
-                ?.setAllowedMentions(
-                    if (Fabricord.config.blockAllMentions) emptySet()
-                    else setOf(Message.MentionType.USER, Message.MentionType.ROLE)
-                )
-                ?.queue({}, { error -> Logger.warn("Could not send a Discord message", error) })
+            val channel = bot.getTextChannelById(channelId) ?: return@forEach
+            messages.forEach { content ->
+                channel.sendMessage(sanitizeBlockedMentions(content))
+                    .setAllowedMentions(
+                        if (Fabricord.config.blockAllMentions) emptySet()
+                        else setOf(Message.MentionType.USER, Message.MentionType.ROLE)
+                    )
+                    .queue({}, { error -> Logger.warn("Could not send a Discord message", error) })
+            }
+        }
+    }
+
+    fun sendPlayerEvent(
+        playerUuid: UUID,
+        playerName: String,
+        message: FormattedText,
+        color: Color,
+        channelType: LogChannelType,
+    ) = sendEvent(message, color, channelType, MinecraftPlayerRef(playerUuid, playerName))
+
+    private fun sendServerMessage(template: String, channelType: LogChannelType, color: Color) {
+        val message = renderServerTemplate(template)
+        if (Fabricord.config.useEmbedsForServerMessages) {
+            sendEvent(message, color, channelType)
+        } else {
+            sendText(message, channels(channelType))
+        }
+    }
+
+    private fun sendEvent(
+        message: FormattedText,
+        color: Color,
+        channelType: LogChannelType,
+        player: MinecraftPlayerRef? = null,
+    ) {
+        DiscordEventEmbeds.render(
+            message,
+            Fabricord.config.embedColorFor(channelType, color),
+            Fabricord.config.useAnsiColorsInDiscord,
+            player,
+            ::sanitizeBlockedMentions,
+        ).forEach { embed ->
+            sendEmbed(embed, channels(channelType))
         }
     }
 
@@ -263,7 +302,7 @@ object DiscordBridge {
         }
     }
 
-    private fun sendWebhookChat(player: MinecraftPlayerRef, content: String, channelIds: Set<String>) {
+    private fun sendWebhookChat(player: MinecraftPlayerRef, content: FormattedText, channelIds: Set<String>) {
         runCatching {
             sendWebhookChatUnsafe(player, content, channelIds)
         }.onFailure { error ->
@@ -274,46 +313,42 @@ object DiscordBridge {
         }
     }
 
-    private fun sendWebhookChatUnsafe(player: MinecraftPlayerRef, content: String, channelIds: Set<String>) {
+    private fun sendWebhookChatUnsafe(player: MinecraftPlayerRef, content: FormattedText, channelIds: Set<String>) {
+        val messages = DiscordTextRenderer.chunks(content, Fabricord.config.useAnsiColorsInDiscord)
         channelIds.forEach { channelId ->
             val webhook = webhooks[channelId]
             if (webhook == null) {
-                sendText("${player.name} » $content", setOf(channelId))
+                sendText(FormattedText.literal("${player.name} » ") + content, setOf(channelId))
                 return@forEach
             }
 
-            val action = webhook.sendMessage(sanitizeBlockedMentions(content))
-                .setUsername(player.name)
-                .setAvatarUrl("https://visage.surgeplay.com/face/256/${player.uuid}")
-            fun send() = action.queue(
-                {},
-                { error ->
-                    Logger.error(
-                        defaultMessage(FMsgKey.Discord.Bot.ErrorDuringSendingModernMessage),
-                        error,
+            fun send(allowedMentions: Set<Message.MentionType>?) {
+                messages.forEach { chunk ->
+                    val action = webhook.sendMessage(sanitizeBlockedMentions(chunk))
+                        .setUsername(player.name)
+                        .setAvatarUrl("https://visage.surgeplay.com/face/256/${player.uuid}")
+                    if (allowedMentions != null) action.setAllowedMentions(allowedMentions)
+                    action.queue(
+                        {},
+                        { error -> Logger.error(defaultMessage(FMsgKey.Discord.Bot.ErrorDuringSendingModernMessage), error) },
                     )
-                },
-            )
+                }
+            }
 
             if (Fabricord.config.blockAllMentions) {
-                action.setAllowedMentions(emptySet())
-                send()
+                send(emptySet())
                 return@forEach
             }
-
             if (!Fabricord.config.useUserPermissionForMentions) {
-                send()
+                send(null)
                 return@forEach
             }
-
             val discordId = Fabricord.accountLinks.findDiscordId(player.uuid)
             val guild = jda?.getTextChannelById(channelId)?.guild
             if (discordId == null || guild == null) {
-                action.setAllowedMentions(emptySet())
-                send()
+                send(emptySet())
                 return@forEach
             }
-
             guild.retrieveMemberById(discordId).queue(
                 { member ->
                     val allowed = mutableSetOf(Message.MentionType.USER)
@@ -321,13 +356,9 @@ object DiscordBridge {
                     if (member.hasPermission(net.dv8tion.jda.api.Permission.MESSAGE_MENTION_EVERYONE)) {
                         allowed += Message.MentionType.EVERYONE
                     }
-                    action.setAllowedMentions(allowed)
-                    send()
+                    send(allowed)
                 },
-                {
-                    action.setAllowedMentions(emptySet())
-                    send()
-                },
+                { send(emptySet()) },
             )
         }
     }
@@ -465,16 +496,17 @@ object DiscordBridge {
 
             platform.execute {
                 val players = platform.onlinePlayers()
+                val plain = MessageFormat.parse(raw).plainText
                 val mentioned = players.filter { player ->
-                    raw.contains("@${player.name}", ignoreCase = true) ||
-                        raw.contains("@{${player.uuid}}", ignoreCase = true)
+                    plain.contains("@${player.name}", ignoreCase = true) ||
+                        plain.contains("@{${player.uuid}}", ignoreCase = true)
                 }.mapTo(mutableSetOf(), MinecraftPlayerRef::uuid)
                 val normalized = players.fold(raw) { message, player ->
                     message.replace("@{${player.uuid}}", "@${player.name}", ignoreCase = true)
                 }
                 val template = Fabricord.config.discordToMinecraftMessageFormat
                     ?: "[Discord{role_prefix}] {user} » {message}"
-                val rendered = MessageTemplate.render(
+                val rendered = MessageFormat.render(
                     template,
                     serverValues() + mapOf(
                         "user" to memberName,
@@ -482,13 +514,9 @@ object DiscordBridge {
                         "role_prefix" to roleName?.let { " | $it" }.orEmpty(),
                         "message" to normalized,
                     ),
+                    minecraftChat = true,
                 )
-                val messageStart = rendered.indexOf(normalized).takeIf { it >= 0 } ?: rendered.length
-                platform.broadcastDiscordMessage(
-                    rendered.substring(0, messageStart),
-                    rendered.substring(messageStart),
-                    mentioned,
-                )
+                platform.broadcastDiscordMessage(rendered, mentioned)
             }
         }
 
@@ -637,11 +665,6 @@ object DiscordBridge {
             event: SlashCommandInteractionEvent,
             hook: InteractionHook,
         ) {
-            if (!isAuthorized(event, event.name)) {
-                hook.editOriginal(noPermissionMessage(event)).queue()
-                return
-            }
-
             val command = when (event.name) {
                 "kick" -> playerCommand(event, "kick", "reason")
                 "ban" -> playerCommand(event, "ban", "reason")
@@ -651,6 +674,10 @@ object DiscordBridge {
             }
             if (command.isNullOrBlank()) {
                 hook.editOriginal("Invalid command arguments.").queue()
+                return
+            }
+            if (!isAuthorized(event, event.name, command)) {
+                hook.editOriginal(noPermissionMessage(event)).queue()
                 return
             }
             val playerName = event.getOption("player")?.asString
@@ -702,7 +729,13 @@ object DiscordBridge {
         val command = event.message.contentRaw.trim().removePrefix("/")
         if (command.isEmpty()) return
         platform.execute {
-            if (isAuthorized(event.author.id, event.member?.roles?.mapTo(mutableSetOf()) { it.id }.orEmpty(), "console")) {
+            if (isAuthorized(
+                    event.author.id,
+                    event.member?.roles?.mapTo(mutableSetOf()) { it.id }.orEmpty(),
+                    "console",
+                    command,
+                )
+            ) {
                 platform.executeServerCommand(command)
             }
         }
@@ -713,15 +746,29 @@ object DiscordBridge {
         return platform.isOperator(uuid)
     }
 
-    private fun isAuthorized(event: SlashCommandInteractionEvent, command: String): Boolean =
+    private fun isAuthorized(
+        event: SlashCommandInteractionEvent,
+        command: String,
+        serverCommand: String? = null,
+    ): Boolean =
         isAuthorized(
             event.user.id,
             event.member?.roles?.mapTo(mutableSetOf()) { it.id }.orEmpty(),
             command,
+            serverCommand,
         )
 
-    private fun isAuthorized(userId: String, roleIds: Set<String>, command: String): Boolean {
-        val permission = Fabricord.config.commandPermission(command)
+    private fun isAuthorized(
+        userId: String,
+        roleIds: Set<String>,
+        command: String,
+        serverCommand: String? = null,
+    ): Boolean {
+        val permission = if (serverCommand == null) {
+            Fabricord.config.commandPermission(command)
+        } else {
+            Fabricord.config.serverCommandPermission(serverCommand, command)
+        }
         return DiscordCommandAuthorizer.isAuthorized(
             permission,
             DiscordMemberIdentity(userId, roleIds),
@@ -737,8 +784,8 @@ object DiscordBridge {
 
     private fun serverValues(): Map<String, Any> = MessageTemplate.serverValues(platform.snapshot())
 
-    private fun renderServerTemplate(template: String): String =
-        MessageTemplate.render(template, serverValues())
+    private fun renderServerTemplate(template: String): FormattedText =
+        MessageFormat.render(template, serverValues())
 
     private const val LINK_MODAL_ID = "fabricord-link-account"
     private val PLAYER_NAME = Regex("[A-Za-z0-9_]{1,16}")

@@ -22,6 +22,7 @@ It is intended as a Fabric alternative to DiscordSRV and does not need to be ins
 
 The repository currently contains compatibility modules for:
 
+- 26.3
 - 26.1-26.1.2
 - 1.21.9-1.21.11, 1.21.6-1.21.8, and 1.20.5-1.21.5
 - 1.20.3-1.20.4, 1.20.2, and 1.20-1.20.1
@@ -50,8 +51,49 @@ are not supported.
 
 Discord application setup:
 
-- [English guide](BOT_INSTALL/EN.md)
-- [Japanese guide](BOT_INSTALL/JA.md)
+- [English guide](docs/BOT_INSTALL_EN.md)
+- [Japanese guide](docs/BOT_INSTALL_JA.md)
+
+## Message formatting
+
+Chat and event templates support shared color/decorations such as
+`<red><bold>{message}</bold></red>` and ANSI generator output.
+`UseAnsiColorsInDiscord: false` keeps Discord's normal Markdown presentation
+while retaining colors in Minecraft; enable it for ANSI-colored Discord chat
+and event embed descriptions. See the [formatting guide](docs/MESSAGE_FORMAT.md)
+for supported tags, placeholders, examples and display limitations.
+A [Japanese guide](docs/MESSAGE_FORMAT_JA.md) is also available.
+
+## Command permissions
+
+`DiscordCommandPermissions` accepts a command name or a YAML list of command names
+as each key. For example:
+
+```yaml
+DiscordCommandPermissions:
+  "say":
+    Mode: "ALLOW_LIST"
+    AllowedUserIDs: ["123456789012345678"]
+  ["time", "weather"]:
+    Mode: "ALLOW_LIST"
+    AllowedRoleIDs: ["123456789012345678"]
+  run:
+    Mode: "LINKED_OPERATOR"
+  console:
+    Mode: "LINKED_OPERATOR"
+```
+
+Minecraft commands executed through `/run` or the console channel use their own
+rule when configured, otherwise the `run` or `console` rule. In this example,
+the listed user can run `say` and the listed role can run `time` and `weather`
+without a linked operator account. Other commands still require a linked operator.
+The existing `kick`, `ban`, `pardon`, and `accounts` rules remain supported.
+
+Matching uses the command name before its arguments, ignoring case and an optional
+leading slash. Namespaced commands such as `minecraft:say` use an exact rule first,
+then the unqualified `say` rule. Aliases need their own entries; group them in a list
+to share a rule. If entries overlap, the last entry wins. Rules cover the command
+being invoked; they do not inspect nested commands passed to `execute` or functions.
 
 ## Building
 
@@ -60,6 +102,15 @@ Build and test every compatibility module with:
 ```shell
 ./gradlew build
 ```
+
+To build and test only one compatibility module, use its task path:
+
+```shell
+./gradlew :26.3:build
+```
+
+Configuration on demand is enabled, so a single-module build configures only
+the root project and the requested module.
 
 Release JARs are collected in `dist` and named `Fabricord-<version>.jar`.
 

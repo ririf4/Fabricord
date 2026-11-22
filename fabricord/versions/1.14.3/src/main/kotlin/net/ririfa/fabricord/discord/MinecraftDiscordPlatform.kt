@@ -8,6 +8,7 @@ import net.minecraft.text.LiteralText
 import net.minecraft.util.Formatting
 import net.ririfa.fabricord.Fabricord
 import net.ririfa.fabricord.i18n.FMsgKey
+import net.ririfa.fabricord.util.FormattedText
 import java.util.UUID
 
 object MinecraftDiscordPlatform : DiscordPlatform {
@@ -16,14 +17,16 @@ object MinecraftDiscordPlatform : DiscordPlatform {
     override fun onlinePlayers(): List<MinecraftPlayerRef> =
         Fabricord.server.playerManager.playerList.map { MinecraftPlayerRef(it.uuid, it.name.asString()) }
 
-    override fun broadcastDiscordMessage(prefix: String, message: String, mentionedPlayers: Set<UUID>) {
+    override fun broadcastDiscordMessage(message: FormattedText, mentionedPlayers: Set<UUID>) {
         Fabricord.server.playerManager.playerList.forEach { player ->
-            val component = LiteralText(prefix).formatted(Formatting.AQUA)
-                .append(
-                    LiteralText(message).formatted(
-                        if (player.uuid in mentionedPlayers) Formatting.BOLD else Formatting.WHITE
-                    )
-                )
+            val component = LiteralText("")
+            message.spans.forEach { span ->
+                val part = LiteralText(span.text)
+                span.style.minecraftFormats(span.highlightOnMention && player.uuid in mentionedPlayers).forEach { format ->
+                    part.formatted(Formatting.valueOf(format))
+                }
+                component.append(part)
+            }
             player.sendChatMessage(component, MessageType.SYSTEM)
             if (player.uuid in mentionedPlayers) {
                 player.playSound(SoundEvents.BLOCK_NOTE_BLOCK_PLING, SoundCategory.PLAYERS, 2.0f, 2.0f)

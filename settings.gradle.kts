@@ -32,6 +32,7 @@ dependencyResolutionManagement {
 }
 
 val compatibilityModules = listOf(
+    "26.3",
     "26.1-26.1.2",
     "1.21.9-1.21.11",
     "1.21.6-1.21.8",

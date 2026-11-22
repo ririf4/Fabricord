@@ -1,10 +1,11 @@
 package net.ririfa.fabricord.discord
 
-import net.dv8tion.jda.api.EmbedBuilder
 import net.minecraft.server.network.ServerPlayerEntity
 import net.minecraft.text.Text
 import net.ririfa.fabricord.Fabricord
 import net.ririfa.fabricord.config.LogChannelType
+import net.ririfa.fabricord.util.FormattedText
+import net.ririfa.fabricord.util.MessageFormat
 import net.ririfa.fabricord.util.MessageTemplate
 import java.awt.Color
 
@@ -12,7 +13,7 @@ object DiscordEmbeds {
     @JvmStatic
     fun sendJoin(player: ServerPlayerEntity) {
         val message = Fabricord.config.playerJoinMessage
-            ?.let { MessageTemplate.render(it, playerValues(player)) }
+            ?.let { MessageFormat.render(it, playerValues(player)) }
             ?: return
         sendPlayerEmbed(player, message, Color.GREEN, LogChannelType.Join)
     }
@@ -20,14 +21,14 @@ object DiscordEmbeds {
     @JvmStatic
     fun sendLeave(player: ServerPlayerEntity) {
         val message = Fabricord.config.playerLeaveMessage
-            ?.let { MessageTemplate.render(it, playerValues(player)) }
+            ?.let { MessageFormat.render(it, playerValues(player)) }
             ?: return
         sendPlayerEmbed(player, message, Color.RED, LogChannelType.Leave)
     }
 
     @JvmStatic
     fun sendDeath(player: ServerPlayerEntity, message: Text) {
-        val rendered = MessageTemplate.render(
+        val rendered = MessageFormat.render(
             Fabricord.config.playerDeathMessage ?: "{message}",
             playerValues(player) + ("message" to message.asString()),
         )
@@ -36,7 +37,7 @@ object DiscordEmbeds {
 
     @JvmStatic
     fun sendAdvancement(player: ServerPlayerEntity, title: String) {
-        val message = MessageTemplate.render(
+        val message = MessageFormat.render(
             Fabricord.config.playerAdvancementMessage ?: "{player} has made the advancement {advancement}",
             playerValues(player) + ("advancement" to title),
         )
@@ -56,18 +57,10 @@ object DiscordEmbeds {
 
     private fun sendPlayerEmbed(
         player: ServerPlayerEntity,
-        message: String,
+        message: FormattedText,
         color: Color,
         channelType: LogChannelType,
     ) {
-        val embed = EmbedBuilder()
-            .setColor(color)
-            .setAuthor(
-                message,
-                null,
-                "https://visage.surgeplay.com/face/256/${player.uuid}",
-            )
-            .build()
-        DiscordBridge.sendEmbed(embed, DiscordBridge.channels(channelType))
+        DiscordBridge.sendPlayerEvent(player.uuid, player.name.asString(), message, color, channelType)
     }
 }

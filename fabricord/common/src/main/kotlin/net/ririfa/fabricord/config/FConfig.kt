@@ -3,6 +3,7 @@ package net.ririfa.fabricord.config
 import net.ririfa.fabricord.util.MessageStyle
 import net.ririfa.yacla.annotation.*
 import net.ririfa.yacla.loader.FieldLoader
+import java.awt.Color
 import java.util.Locale
 
 data class FConfig(
@@ -23,11 +24,18 @@ data class FConfig(
     @BlankToNull @JvmField val serverStartMessage: String? = null,
     @BlankToNull @JvmField val serverStopMessage: String? = null,
 
+    @JvmField val useEmbedsForServerMessages: Boolean = false,
+
+    @Loader(EmbedColorsLoader::class)
+    @JvmField val embedColors: Map<LogChannelType, Color>? = null,
+
     @BlankToNull @JvmField val playerJoinMessage: String? = null,
     @BlankToNull @JvmField val playerLeaveMessage: String? = null,
 
     @Loader(MessageStyleLoader::class)
     @JvmField val messageStyle: MessageStyle? = null,
+
+    @JvmField val useAnsiColorsInDiscord: Boolean = false,
 
     @JvmField val useUserPermissionForMentions: Boolean = false,
     @JvmField val blockAllMentions: Boolean = false,
@@ -56,12 +64,29 @@ data class FConfig(
 ) {
     fun sendChat(): Boolean = willSends?.contains(SendableEvent.Chat) == true
 
+    fun channelsFor(type: LogChannelType): Set<String>? =
+        logChannels?.get(type) ?: logChannels?.get(LogChannelType.Default)
+
+    fun embedColorFor(type: LogChannelType, fallback: Color): Color =
+        embedColors?.get(type) ?: fallback
+
     fun commandPermission(command: String): DiscordCommandPermission =
-        discordCommandPermissions
+        configuredCommandPermission(command) ?: DiscordCommandPermission()
+
+    fun serverCommandPermission(command: String, fallbackCommand: String): DiscordCommandPermission {
+        val name = command.trim().removePrefix("/").takeWhile { !it.isWhitespace() }
+        return configuredCommandPermission(name)
+            ?: configuredCommandPermission(name.substringAfter(':'))
+            ?: commandPermission(fallbackCommand)
+    }
+
+    private fun configuredCommandPermission(command: String): DiscordCommandPermission? {
+        val normalized = command.trim().removePrefix("/")
+        return discordCommandPermissions
             ?.entries
-            ?.firstOrNull { (name, _) -> name.equals(command, ignoreCase = true) }
+            ?.firstOrNull { (name, _) -> name.equals(normalized, ignoreCase = true) }
             ?.value
-            ?: DiscordCommandPermission()
+    }
 }
 
 data class DiscordCommandPermission(
@@ -81,18 +106,24 @@ enum class DiscordCommandPermissionMode {
 class DiscordCommandPermissionsLoader : FieldLoader {
     override fun load(raw: Any?): Map<String, DiscordCommandPermission>? {
         val permissions = raw as? Map<*, *> ?: return null
-        return permissions.mapNotNull { (rawCommand, rawPermission) ->
-            val command = rawCommand?.toString()?.trim()?.takeIf(String::isNotEmpty) ?: return@mapNotNull null
-            val fields = rawPermission as? Map<*, *> ?: return@mapNotNull null
+        return permissions.flatMap { (rawCommand, rawPermission) ->
+            val commands = when (rawCommand) {
+                is String -> listOf(rawCommand)
+                is List<*> -> rawCommand.filterIsInstance<String>()
+                else -> emptyList()
+            }.map { it.trim().removePrefix("/").trim().lowercase(Locale.ROOT) }
+                .filter(String::isNotEmpty)
+            val fields = rawPermission as? Map<*, *> ?: return@flatMap emptyList()
             val modeName = fields.value("Mode")?.toString()?.trim()?.uppercase(Locale.ROOT)
             val mode = modeName
                 ?.let { name -> DiscordCommandPermissionMode.entries.firstOrNull { it.name == name } }
                 ?: DiscordCommandPermissionMode.LINKED_OPERATOR
-            command.lowercase(Locale.ROOT) to DiscordCommandPermission(
+            val permission = DiscordCommandPermission(
                 mode = mode,
                 allowedRoleIDs = fields.stringSet("AllowedRoleIDs"),
                 allowedUserIDs = fields.stringSet("AllowedUserIDs"),
             )
+            commands.map { it to permission }
         }.toMap().takeIf(Map<*, *>::isNotEmpty)
     }
 
@@ -111,8 +142,9 @@ class LogChannelsLoader : FieldLoader {
         val map = raw as? Map<*, *> ?: return null
 
         return map.mapNotNull { (key, value) ->
+            val normalizedKey = key?.toString()?.trim()?.replace("_", "") ?: return@mapNotNull null
             val type = LogChannelType.entries.firstOrNull {
-                it.name.equals(key.toString(), ignoreCase = true)
+                it.name.equals(normalizedKey, ignoreCase = true)
             }
                 ?: return@mapNotNull null
             val channels = (value as? List<*>)
