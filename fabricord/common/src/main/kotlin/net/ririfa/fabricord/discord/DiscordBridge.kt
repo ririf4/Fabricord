@@ -377,7 +377,7 @@ object DiscordBridge {
     }
 
     private fun registerSlashCommands() {
-        jda?.updateCommands()?.addCommands(
+        val commandsToUpsert = listOf(
             Commands.slash("playerlist", "Show online Minecraft players"),
             Commands.slash("status", "Show the Minecraft server status"),
             Commands.slash("link", "Link this Discord account to Minecraft"),
@@ -385,21 +385,23 @@ object DiscordBridge {
                 .addOption(OptionType.USER, "user", "Account to unlink (administrators only)", false),
             Commands.slash("whois", "Show the Minecraft account linked to a Discord account")
                 .addOption(OptionType.USER, "user", "Account to look up (administrators only)", false),
-            Commands.slash("kick", "Kick a Minecraft player")
-                .addOptions(
-                    OptionData(OptionType.STRING, "player", "Minecraft player name", true),
-                    OptionData(OptionType.STRING, "reason", "Kick reason", false),
-                ),
-            Commands.slash("ban", "Ban a Minecraft player")
-                .addOptions(
-                    OptionData(OptionType.STRING, "player", "Minecraft player name", true),
-                    OptionData(OptionType.STRING, "reason", "Ban reason", false),
-                ),
+            Commands.slash("kick", "Kick a Minecraft player").addOptions(
+                OptionData(OptionType.STRING, "player", "Minecraft player name", true),
+                OptionData(OptionType.STRING, "reason", "Kick reason", false),
+            ),
+            Commands.slash("ban", "Ban a Minecraft player").addOptions(
+                OptionData(OptionType.STRING, "player", "Minecraft player name", true),
+                OptionData(OptionType.STRING, "reason", "Ban reason", false),
+            ),
             Commands.slash("pardon", "Pardon a Minecraft player")
                 .addOption(OptionType.STRING, "player", "Minecraft player name", true),
             Commands.slash("run", "Run a Minecraft server command")
-                .addOption(OptionType.STRING, "command", "Command without the leading slash", true),
-        )?.queue()
+                .addOption(OptionType.STRING, "command", "Command without the leading slash", true)
+        )
+
+        commandsToUpsert.forEach { command ->
+            jda?.upsertCommand(command)?.queue()
+        }
     }
 
     private fun configuredActivity(): Activity? {
