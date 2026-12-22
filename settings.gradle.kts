@@ -22,7 +22,26 @@ dependencyResolutionManagement {
         exclusiveContent {
             forRepositories(central)
             filter {
-                includeGroup("org.lwjgl")
+                includeVersionByRegex(
+                    "org\\.lwjgl",
+                    ".*",
+                    "^(?!.*-mojang-).*$"
+                )
+            }
+        }
+
+        maven("https://libraries.minecraft.net/") {
+            name = "MojangLibraries"
+            content {
+                includeVersionByRegex(
+                    "org\\.lwjgl",
+                    ".*",
+                    ".*-mojang-.*"
+                )
+            }
+            metadataSources {
+                mavenPom()
+                artifact()
             }
         }
 
